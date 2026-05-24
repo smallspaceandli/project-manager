@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目控制面板</title>
+    <style>
+        body { font-family: Microsoft YaHei, sans-serif; margin: 30px; background: #f5f5f5; }
+        .project { background: white; border: 1px solid #ddd; border-radius: 6px; padding: 12px; margin: 10px 0; display: flex; align-items: center; gap: 15px; }
+        .info { flex: 1; }
+        .name { font-size: 16px; font-weight: bold; }
+        .status { font-size: 14px; margin-left: 10px; }
+        .running { color: #2ecc71; }
+        .stopped { color: #e74c3c; }
+        .jump-link { margin-left: 15px; font-size: 14px; text-decoration: none; color: #3498db; }
+        .jump-link.disabled { pointer-events: none; opacity: 0.5; }
+        button { padding: 5px 15px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px; background: #fff; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        button.start-btn { background: #27ae60; color: white; border: none; }
+        button.stop-btn { background: #e74c3c; color: white; border: none; }
+        #error-msg { color: red; margin-top: 10px; }
+        .toast-msg { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 8px 16px; border-radius: 4px; z-index: 1000; }
+    </style>
+</head>
+<body>
+    <h1>📋 项目控制面板</h1>
+    <div id="projects">加载中...</div>
+    <div id="error-msg"></div>
+
+    <script>
+        const API_BASE = '/project-manager/api';
+        const SELF_NAME = 'Project-Manager';
+
+        // -------- 获取并缓存 token ----------
+        function getAuthToken() {
+            // 优先从 sessionStorage 读取
+            let token = sessionStorage.getItem('auth_token');
+            if (token !== null && token !== '') {
+                return token;
+            }
+            // 从当前页面 URL 参数中读取 token
+            const urlParams = new URLSearchParams(window.location.search);
+            token = urlParams.get('token');
+            if (token && token.trim() !== '') {
+                // 存储到 sessionStorage，下次刷新页面也能使用
+                sessionStorage.setItem('auth_token', token);
+                return token;
+            }
+            return null;
+        }
+
+        // 可选：在控制台输出当前使用的 token 信息（便于调试）
+        const AUTH_TOKEN = getAuthToken();
+        if (AUTH_TOKEN) {
+            console.log('已加载 token:', AUTH_TOKEN);
+        } else {
+            console.log('未找到 token，请求将不带 token 参数');
+        }
+
+        // -------- API 请求封装，自动附加 token ----------
+        async function apiFetch(url, options = {}) {
+            let fullUrl = url;
+            if (AUTH_TOKEN) {
+                const separator = url.includes('?') ? '&' : '?';
+                fullUrl = `${url}${separator}token=${encodeURIComponent(AUTH_TOKEN)}`;
+            }
+            console.log('请求 URL:', fullUrl);
+            const response = await fetch(fullUrl, options);
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || `HTTP ${response.status}`);
+            }
+            return data;
+        }
+
+        // 简单的提示浮层（因为原代码引用了 showToast）
+        function showToast(msg) {
+            const toast = document.createElement('div');
+            toast.className = 'toast-msg';
+            toast.textContent = msg;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2000);
+        }
+
+        function showError(msg) {
+            document.getElementById('error-msg').textContent = msg;
+            setTimeout(() => { document.getElementById('error-msg').textContent = ''; }, 5000);
+        }
+
+        async function loadStatus() {
+            try {
+                const projects = await apiFetch(`${API_BASE}/status`);
+                const container = document.getElementById('projects');
+                container.innerHTML = '';
+
+                projects.forEach(p => {
+                    const isSelf = p.name === SELF_NAME;
+                    const running = p.running;
+                    const webUrl = p['web-url'];
+
+                    const div = document.createElement('div');
+                    div.className = 'project';
+                    div.innerHTML = `
+                        <div class="info">
+                            <span class="name">${p.name} ${isSelf ? '🔧' : ''}</span>
+                            <span class="status ${running ? 'running' : 'stopped'}">
+                                ${running ? '● 运行中' : '○ 已停止'}
+                            </span>
+                            ${webUrl ? 
+                                `<a href="${webUrl}" target="_blank" class="jump-link ${running ? '' : 'disabled'}">🌐 打开</a>`
+                                : ''}
+                        </div>
+                        <button class="start-btn" data-name="${p.name}" ${running || isSelf ? 'disabled' : ''}>启动</button>
+                        <button class="stop-btn" data-name="${p.name}" ${!running ? 'disabled' : ''}>停止</button>
+                    `;
+                    container.appendChild(div);
+                });
+
+                document.querySelectorAll('.start-btn').forEach(btn => {
+                    btn.addEventListener('click', () => handleStart(btn.dataset.name));
+                });
+                document.querySelectorAll('.stop-btn').forEach(btn => {
+                    btn.addEventListener('click', () => handleStop(btn.dataset.name));
+                });
+
+            } catch (err) {
+                showError('加载状态失败：' + err.message);
+            }
+        }
+
+        async function handleStart(name) {
+            if (name === SELF_NAME) {
+                showToast('管理面板只能手动启动，无法通过自身启动。');
+                return;
+            }
+            try {
+                const result = await apiFetch(`${API_BASE}/start/${name}`);
+                console.log(result);
+                showToast(result.msg || '启动请求已发送');
+                await loadStatus();
+            } catch (err) {
+                showError(`启动 ${name} 失败：${err.message}`);
+            }
+        }
+
+        async function handleStop(name) {
+            if (name === SELF_NAME) {
+                if (!confirm('确定要关闭管理面板吗？关闭后需手动重新启动。')) return;
+            }
+            try {
+                const result = await apiFetch(`${API_BASE}/stop/${name}`);
+                showToast(result.msg || '停止请求已发送');
+                if (name === SELF_NAME) {
+                    document.body.innerHTML = '<h2>管理面板已关闭，请关闭此页面。</h2>';
+                } else {
+                    await loadStatus();
+                }
+            } catch (err) {
+                if (name === SELF_NAME) {
+                    document.body.innerHTML = '<h2>管理面板已关闭（连接已断开）。</h2>';
+                } else {
+                    showError(`停止 ${name} 失败：${err.message}`);
+                }
+            }
+        }
+
+        // 页面启动
+        loadStatus();
+        setInterval(loadStatus, 5000);
+    </script>
+</body>
+</html>

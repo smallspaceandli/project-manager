@@ -1,0 +1,42 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.whl
+*.so
+
+# --- Virtual Environment ---
+venv/
+.venv/
+env/
+.env/
+
+# --- Runtime Artifacts ---
+logs/
+pids/
+*.pid
+*.log
+
+# --- Sensitive Config & Data ---
+.env
+projects.json
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# --- OS ---
+Thumbs.db
+Desktop.ini
+
+# --- Project Specific ---
+start.bat
