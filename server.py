@@ -18,7 +18,7 @@ os.makedirs(LOG_DIR, exist_ok=True)
 
 # 鉴权配置：从环境变量读取逗号分隔的 token 列表
 AUTH_TOKEN_LIST = os.getenv("AUTH_LIST", "")
-# 转为列表，并去除空白字符
+SERVER_PORT = int(os.getenv("SERVER_PORT", 8081))
 
 SELF_NAME = "Project-Manager"
 # 记录自身 PID
@@ -172,4 +172,4 @@ app.register_blueprint(bp)
 
 if __name__ == "__main__":
     # 注意：模板文件夹必须存在，且包含 index.html
-    app.run(host="127.0.0.1", port=8081, debug=False)
+    app.run(host="127.0.0.1", port=SERVER_PORT, debug=False)
